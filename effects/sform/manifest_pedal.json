@@ -1,0 +1,70 @@
+{
+  "effect_name": "sForm",
+  "comment": "PEDAL BUILD manifest for sForm (9-knob). Shapeable LFO / mono synth. LFO goes to the memory box (src/custom/sflink.h) for XDuck and friends; Out=Drone/DrnSt also sound the oscillator. No R-channel XDuck crutch. Params arrive as UI*0.01 (LineSel clones), so every knob keeps max <= 100. One value box (page knob 1), so each page starts with the knob whose value matters most: Wave, Skew, Out.",
+  "gid": 1,
+  "gid_comment": "0x01 = Dynamics category -> SONAME prefix ZDL_DYN_ (user's request 2026-10-19; was 0x08 Delay).",
+  "fxid": 502,
+  "fxid_comment": "0x1f6. Changed 2026-10-19 (was 488, which collides with matujuice's Choral/EuGate). Free in stock, themanro dist and matujuice dist.",
+  "fxid_version": "3.1m",
+  "fxid_version_comment": "Bump on every pedal build. History: C:\\zoom\\zdlnew\\sForm_versions.txt.",
+  "flags_byte": 1,
+  "dsp_cost": 15.0,
+  "params": [
+    {
+      "name": "Wave",
+      "max": 6,
+      "default": 0,
+      "comment": "Sine, Tri, SawUp, SawDn, Square (duty = Skew: 50 = square, else pulse), S&H (random steps), Drift (smooth random)."
+    },
+    {
+      "name": "Rate",
+      "max": 126,
+      "default": 9,
+      "comment": "0..99 = 0.1 .. 10.0 Hz in 0.1 Hz steps (UI r -> 0.1*(r+1); default 9 = 1.0 Hz). 100..126 = the 27 note values of the stock delays (1/16, 1/8T, 1/16., 1/8, 1/4T, 1/8., 1/4, 1/4., 1/4 x2 .. x20, same font glyphs): one LFO A cycle = that note at sForm's BPM; Mult ignored. Knob 2 may exceed 101 (stock knob 2 goes to 2014); the DSP reads values > 100 as raw*100."
+    },
+    {
+      "name": "Mult",
+      "max": 12,
+      "default": 6,
+      "comment": "Rate multiplier x0.01 .. x100: .01 .02 .05 .1 .2 .5 1 2 5 10 20 50 100. Rate x Mult = 0.001 Hz .. 1 kHz."
+    },
+    {
+      "name": "Skew",
+      "max": 100,
+      "default": 50,
+      "comment": "Symmetry: where the peak of Sine/Tri/Saw sits in the cycle; duty cycle of Square (50 = square, lower/higher = pulse)."
+    },
+    {
+      "name": "Curve",
+      "max": 100,
+      "default": 50,
+      "comment": "Bend of the 0..1 shape: <50 log (bulging), 50 linear, >50 exponential (snappy)."
+    },
+    {
+      "name": "Smooth",
+      "max": 100,
+      "default": 0,
+      "comment": "Output smoothing 0 .. ~200 ms (rounds the corners of Square/Pulse/S&H)."
+    },
+    {
+      "name": "Out",
+      "max": 4,
+      "default": 0,
+      "comment": "0 Drone (R = input/synth mix by Depth, L untouched; on a mono-in pedal like MS-60B the mix is written to BOTH outputs so the synth is heard on L), 1 DrnSt (both outputs = input/synth mix by Depth), 2 Mem (L and R untouched; the LFO (x Depth) and its 180-degree copy go to the memory box, src/custom/sflink.h), 3 Dr+M (Drone + Mem: box carries the wave at full scale), 4 DS+M (DrnSt + Mem, same). XDuck reads the box when Mem/Dr+M/DS+M."
+    },
+    {
+      "name": "Depth",
+      "max": 100,
+      "default": 100,
+      "comment": "Mem: LFO depth 0..1. Drone / DrnSt: mix, 0 = guitar only, 50 = guitar and synth both at full level, 100 = synth only."
+    },
+    {
+      "name": "Note",
+      "max": 100,
+      "default": 0,
+      "comment": "0 Off, 1..84 C0..B6. 85..91 in-48..in+24. 92..97 p-48 p-36 p-24 p-12 poly p+12. 98 invS, 99 invM, 100 invF (LFO = c*82.4/pitch; invS base, invM x4, invF x16). Mult ignored if Note != Off. Labels <= 5 chars. p+24 dropped to fit 3 inv (max 100)."
+    }
+  ],
+  "audio_func_name": "Fx_DYN_sForm",
+  "audio_nop": false
+}
