@@ -18,6 +18,7 @@ def groups(labels, classify, maximum=100):
     for g in result: g['value']=(g['from']+g['to'])//2
     return result
 
+def _sform_mode(r): return r if 0 <= r <= 54 else 54
 _SFORM_NOTES=['1/16','1/8T','1/16.','1/8','1/4T','1/8.','1/4','1/4.']+[f'1/4x{m}' for m in range(2,21)]
 def _sform_rate(r):
     # sForm Rate knob 0..99 -> 0.1 .. 10.0 Hz in 0.1 Hz steps (sform.c: 0.1*(r+1));
@@ -66,7 +67,8 @@ SELECTORS={
    # if-chains they cost ~9 KB; SFORM_LABELS below is for previews/tests.
    'Mult':groups(['x.01','x.02','x.05','x0.1','x0.2','x0.5','x1','x2','x5','x10','x20','x50','x100'],lambda r:r,12),
    'Wave':groups(['Sine','Tri','SawUp','SawDn','Squar','S&H','Drift'],lambda r:r,6),
-   'Out':groups(['Mem'],lambda r:r,0),
+    # Mode labels are computed in sform.c (ZDL_GetLabel_6):
+    # 55 if-chain strings cost ~5 KB in the ZDL.
  },
  'Vocowder':{
    'Bands':groups(['4','6','8','10','12','16','20','24','32','40','48','64','80'],lambda r:r,12),

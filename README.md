@@ -1,20 +1,23 @@
-# sForm 3.2m
+# sForm 3.3m
 
-Формируемый LFO для Zoom MS-70CDR. Волна уходит в общий почтовый ящик памяти,
-откуда её читают XDuck и другие эффекты. Входной звук не меняется.
+Формируемый LFO для Zoom MS-70CDR. По умолчанию волна уходит в общий почтовый
+ящик памяти, откуда её читают XDuck и другие эффекты. Ручкой `Mode` можно также
+направить LFO A на любую ручку любого слота — в том числе штатного эффекта.
 
 ![sForm на экране MS-70CDR](docs/screen.png)
 
-**Версия 3.2m.** Файл `sForm.ZDL` лежит в корне репозитория. Исходники — в `effects/`.
-Номер эффекта 502, категория Dynamics. Только MS-70CDR: XDuck нужны два раздельных входа.
+**Версия 3.3m.** Файл `sForm.ZDL` лежит в корне репозитория. Исходники — в `effects/`.
+Номер эффекта 502, категория Dynamics. Только MS-70CDR: для связки с XDuck нужны
+два раздельных входа.
 
 ## Установка
 
 1. Скопируй `sForm.ZDL` и `sForm.png` рядом в Effect Manager. PNG — превью эффекта.
 2. Перед установкой удали старый sForm: Effect Manager не заменяет эффект с тем же номером.
    Старые тестовые сборки 0.11 и раньше имели номер 488 в категории Delay — убери их вручную.
-3. Для связки ставь sForm первым, XDuck сразу после него. Для 3.2m возьми XDuck 1.8m.
-4. Если педаль зависла: выключи питание, зажми левую ручку, включи питание,
+3. Для связки ставь sForm первым, XDuck сразу после него. Для 3.3m возьми XDuck 1.8m.
+4. Прямой режим `Mode > 0` требует прошивки с хуком expression (как для ExprPedal).
+5. Если педаль зависла: выключи питание, зажми левую ручку, включи питание,
    выбери All Initialize, нажми футсвич.
 
 ## Экран
@@ -34,18 +37,28 @@
 | 2 | Skew | Симметрия формы: где вершина у Sine/Tri/Saw; для Square — ширина импульса. |
 | 2 | Curve | Изгиб формы: меньше 50 — круглее, 50 — как есть, больше 50 — резче. |
 | 2 | Smth | Сглаживание 0–200 мс: скругляет углы Square и S&H. |
-| 3 | Out | Только `Mem`: волна и её копия со сдвигом на 180° уходят в почтовый ящик. Звук L и R не трогается. |
-| 3 | Depth | Глубина волны в почтовом ящике: от 0 до 1. |
+| 3 | Mode | `Mem` — только почтовый ящик; `S1K1` … `S6K9` — LFO A дополнительно идёт на выбранную ручку выбранного слота. |
+| 3 | Depth | Глубина волны 0–1: в почтовом ящике и на выбранной ручке. |
 | 3 | Note | Off, ноты C0–B6, сдвиги in-48…in+24, аккордные p-48…p+12 и poly, а также invS, invM, invF. |
+
+### Прямой режим (Mode = S1K1 … S6K9)
+
+Одна ручка заменяет две ручки ExprPedal: `S` — номер слота 1–6, `K` — номер
+ручки 1–9. Значения идут по порядку: 1 = S1K1, 9 = S1K9, 10 = S2K1, …, 54 = S6K9.
+
+sForm пишет конфиг по адресу `0xC00F18A0`: активный флаг, слот, номер ручки,
+диапазон 0–100, линейную кривую, без сглаживания и текущее значение LFO A.
+Хук прошивки expression вызывает `fx_set_param` и крутит выбранную ручку.
+Почтовый ящик при этом пишется как обычно; LFO B не меняется. При возврате
+в `Mem` sForm один раз снимает активный флаг, чтобы хук больше не трогал ручку.
 
 ### Что важно знать
 
-- sForm считает только те волны и данные, которые запросили другие эффекты.
-  Невостребованные LFO продолжают фазу без щелчка.
+- sForm считает только те волны и данные, которые запросили другие эффекты;
+  в прямом режиме LFO A считается всегда.
 - Трекинг по IN L ловит одиночные ноты. Вверх высота идёт свободно, вниз — только
   по новой громкой ноте; между нотами держится последняя.
-- Звук с IN L проходит на выход без изменений: с 3.2m эффект работает только как
-  источник волны для связки, а не как дрон или синтезатор.
+- Звук с IN L проходит на выход без изменений.
 
 ## Экосистема
 
@@ -75,14 +88,15 @@ MIT — см. [LICENSE](LICENSE). Тулчейн ZDL тоже MIT (ZoomMultistom
 
 ---
 
-# sForm 3.2m (English)
+# sForm 3.3m (English)
 
-A shapeable LFO for Zoom MS-70CDR. The wave is written into the shared mailbox
-for XDuck and other effects. The audio inputs are left untouched.
+A shapeable LFO for Zoom MS-70CDR. By default the wave goes into the shared
+mailbox for XDuck and other effects. With `Mode` it can also drive any knob of
+any slot — including a stock effect.
 
 ![sForm on the MS-70CDR screen](docs/screen.png)
 
-**Version 3.2m.** The ZDL file is at the repository root; sources are in `effects/`.
+**Version 3.3m.** The ZDL file is at the repository root; sources are in `effects/`.
 Effect ID 502, category Dynamics. Made for MS-70CDR: XDuck needs the pedal's two
 separate inputs.
 
@@ -91,8 +105,9 @@ separate inputs.
 1. Copy `sForm.ZDL` and `sForm.png` together into Effect Manager; the PNG is the thumbnail.
 2. Delete an older sForm first — Effect Manager does not replace an effect with the same ID.
    Old test builds 0.11 and earlier used ID 488 in Delay; remove those too.
-3. Put sForm first and XDuck right after it. Use XDuck 1.8m with 3.2m.
-4. If the pedal hangs: power off, hold the left knob, power on, All Initialize, footswitch.
+3. Put sForm first and XDuck right after it. Use XDuck 1.8m with 3.3m.
+4. Direct mode (`Mode > 0`) needs firmware with the expression hook, as used by ExprPedal.
+5. If the pedal hangs: power off, hold the left knob, power on, All Initialize, footswitch.
 
 ## Screen
 
@@ -111,18 +126,28 @@ Nine knobs on three pages.
 | 2 | Skew | Symmetry of the shape; pulse width for Square. |
 | 2 | Curve | Bend: below 50 rounder, 50 linear, above 50 snappier. |
 | 2 | Smth | Smoothing 0–200 ms, rounds corners of Square and S&H. |
-| 3 | Out | `Mem` only: the wave and its 180-degree copy go to the mailbox. Audio L/R are untouched. |
-| 3 | Depth | Wave depth in the mailbox, 0 to 1. |
+| 3 | Mode | `Mem` — mailbox only; `S1K1` … `S6K9` — LFO A also drives the chosen knob on the chosen slot. |
+| 3 | Depth | Wave depth 0 to 1, both in the mailbox and on the driven knob. |
 | 3 | Note | Off, notes C0–B6, in-48…in+24 shifts, poly notes p-48…p+12, plus invS, invM, invF. |
+
+### Direct mode (Mode = S1K1 … S6K9)
+
+One knob replaces ExprPedal's two knobs: `S` is slot 1–6, `K` is knob 1–9.
+Values run in order: 1 = S1K1, 9 = S1K9, 10 = S2K1, …, 54 = S6K9.
+
+sForm writes ExprConfig at `0xC00F18A0`: active flag, slot, knob number, range
+0–100, linear curve, no extra smoothing and the current LFO A value. The CFW
+expression hook calls `fx_set_param` and turns that knob. The mailbox keeps
+being written; LFO B is unchanged. Returning to `Mem` clears the active flag
+once so the hook stops touching the knob.
 
 ### Behaviour worth knowing
 
-- sForm computes only the waves and data other effects request. Unused LFOs
-  keep their phase and resume without a click.
+- sForm computes only the waves and data other effects request; LFO A always
+  runs in direct mode.
 - Pitch tracking on IN L handles single notes. Pitch follows upward moves freely,
   downward only on a new strong note, and the last pitch is held between notes.
-- The audio from IN L passes through unchanged: 3.2m is a wave source for a chain,
-  not a drone or a synth.
+- The audio from IN L passes through unchanged.
 
 ## Related projects
 

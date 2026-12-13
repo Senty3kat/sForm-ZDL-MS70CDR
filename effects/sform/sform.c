@@ -15,10 +15,13 @@
  *   Skew   (params[8])  - symmetry; duty cycle of Square (50 = square)
  *   Curve  (params[9])  - log .. linear .. exp bend of the 0..1 shape
  *   Smooth (params[10]) - output one-pole, 0 .. ~200 ms
- *   Out    (params[11]) - Mem only: the LFO and its 180-degree copy go to
- *                         the memory box in this effect's arena, where
- *                         XDuck finds it (see ../include/sflink.h)
- *   Depth  (params[12]) - 0..1: LFO depth in the memory box
+ *   Mode   (params[11]) - 0 = Mem: the LFO and its 180-degree copy go to
+ *                         the memory box (see ../include/sflink.h).
+ *                         1..54 = S1K1 .. S6K9: LFO A is also published
+ *                         through ExprConfig at 0xC00F18A0, so the CFW
+ *                         expression hook turns that knob on that slot.
+ *                         The mailbox is written in both modes.
+ *   Depth  (params[12]) - 0..1: LFO depth (mailbox and the driven knob)
  *   Note   (params[13]) - Off (Rate x Mult), C0..B6 (that pitch),
  *                         in-48 in-36 in-24 in-12 in in+12 in+24: the pitch
  *                         tracked from IN L, shifted by octaves,
@@ -82,7 +85,8 @@ SF_CODE_SECTION(SFORM_AUDIO_FUNC)
 #define ZDL_PTR(type, word) ((type)(uintptr_t)(word))
 
 #define SF_MAGIC   0x73466F31u   /* 'sFo1' */
-#define SF_VERSION 18u
+#define SF_VERSION 19u
+#define SF_EXPR_CFG 0xC00F18A0u
 
 #define SF_INV_SR      0.0000226757f     /* 1 / 44100 */
 #define SF_INC_MAX     0.45351474f       /* 20 kHz / 44100 */
@@ -186,6 +190,7 @@ typedef struct SFormState {
     uint32_t pressT; /* block the current press started */
     uint32_t relT;   /* block of the last release */
     float fswDown;   /* our press in progress (sForm under the cursor) */
+    float exprActive;/* ExprConfig active flag we last wrote */
     uint32_t tt[8];  /* press times of the run's last taps, ring */
     uint32_t nRun;   /* taps in the current run */
     int32_t gSeen;   /* patch TEMPO seen last */
@@ -532,6 +537,7 @@ void SFORM_AUDIO_FUNC(unsigned int *ctx)
         st->gWritten = -1;
         st->clk = 0u; st->pressT = 0u; st->relT = 0u;
         st->fswDown = 0.0f;
+        st->exprActive = 0.0f;
         st->nRun = 0u;
         st->taps = 0u;
         st->wasMine = 0.0f;
@@ -724,6 +730,19 @@ void SFORM_AUDIO_FUNC(unsigned int *ctx)
     rateUi = (float)(int32_t)(rateUi + 0.5f);
     noteUi = (float)(int32_t)(noteUi + 0.5f);
 
+    /* Mode: 0 = mailbox only; 1..54 = slot 1..6 x knob 1..9, slot major.
+     * No division: subtract nine in a short loop. */
+    float modeUi  = sf_ui(params[SFORM_MODE_SLOT], (float)SFORM_MODE_UI_DEFAULT);
+    uint32_t mode = (uint32_t)(int32_t)(modeUi + 0.5f);
+    if (mode > 54u) mode = 0u;
+    uint32_t direct = (mode > 0u) ? 1u : 0u;
+    uint32_t slot = 0u, param = 2u;
+    if (direct > 0u) {
+        uint32_t k = mode - 1u;                 /* 0..53 */
+        while (k >= 9u) { k -= 9u; slot++; }    /* 0..5 */
+        param = k + 2u;                          /* hook writes OS param k+3 = Knob1..9 */
+    }
+
     /* Multiplier ladder (if/else on floats, never a switch). */
     float mult;
     if      (multUi < 0.5f)  mult = 0.01f;
@@ -813,7 +832,7 @@ void SFORM_AUDIO_FUNC(unsigned int *ctx)
     SfOsc *oA = &st->osc[0];
     SfOsc *oB = &st->osc[1];
     /* On-request work (one flag per block). */
-    float nA   = ((need & (SFL_NEED_A | SFL_NEED_A180)) != 0u) ? 1.0f : 0.0f;
+    float nA   = (direct > 0u || (need & (SFL_NEED_A | SFL_NEED_A180)) != 0u) ? 1.0f : 0.0f;
     float nA2  = ((need & SFL_NEED_A180) != 0u) ? 1.0f : 0.0f;
     float nBhz = ((need & (SFL_NEED_B_HZ | SFL_NEED_B | SFL_NEED_B180)) != 0u) ? 1.0f : 0.0f;
     float nB   = ((need & (SFL_NEED_B | SFL_NEED_B180)) != 0u) ? 1.0f : 0.0f;
@@ -944,6 +963,31 @@ void SFORM_AUDIO_FUNC(unsigned int *ctx)
         box->beat += 1u;
     }
 
+    /* Same LFO A also drives an effect knob through the CFW expression hook.
+     * ExprConfig layout is the proven ExprPedal 0.23m one; bytes +32/+36
+     * belong to the hook and are never touched. In Mem mode we only clear
+     * active once, on leaving a direct mode. */
+    if (direct > 0u) {
+        volatile uint32_t *expr = ZDL_PTR(volatile uint32_t *, SF_EXPR_CFG);
+        SfBits eb;
+        eb.f = depth * oA->sm * 255.0f + 8388608.0f;
+        uint32_t byte = eb.u - 0x4B000000u;
+        if (byte > 255u) byte = 255u;
+        expr[0] = 1u;                            /* active */
+        expr[1] = slot;
+        expr[2] = param;
+        expr[3] = 0u;                            /* min */
+        expr[4] = 100u;                          /* max */
+        expr[5] = 0u;                            /* linear curve */
+        expr[6] = 0u;                            /* no extra smoothing */
+        expr[7] = byte;                          /* LFO A, 0..255 */
+        st->exprActive = 1.0f;
+    } else if (st->exprActive > 0.5f) {
+        volatile uint32_t *expr = ZDL_PTR(volatile uint32_t *, SF_EXPR_CFG);
+        expr[0] = 0u;
+        st->exprActive = 0.0f;
+    }
+
     st->pubEnvL = pEnvL; st->pubEnvR = pEnvR;
     st->pubGateL = pGateL; st->pubGateR = pGateR;
 }
@@ -985,6 +1029,17 @@ int ZDL_GetLabel_1(unsigned int value, char *out)          /* Rate: 0.1 .. 10.0,
     out[n++] = (char)('0' + v);
     out[n] = 0;
     return (int)n;
+}
+
+int ZDL_GetLabel_6(unsigned int value, char *out)          /* Mode: Mem, S1K1 .. S6K9 */
+{
+    unsigned int s = 0u, k;
+    if (value == 0u) { out[0]='M'; out[1]='e'; out[2]='m'; out[3]=0; return 3; }
+    if (value > 54u) value = 54u;
+    k = value - 1u;
+    while (k >= 9u) { k -= 9u; s++; }
+    out[0]='S'; out[1]=(char)('1'+s); out[2]='K'; out[3]=(char)('1'+k); out[4]=0;
+    return 4;
 }
 
 int ZDL_GetLabel_8(unsigned int value, char *out)          /* Note: Off, C0..B6, in-*, poly, inv */

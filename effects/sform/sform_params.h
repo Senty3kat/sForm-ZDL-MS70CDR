@@ -64,15 +64,15 @@
 #define SFORM_SMOOTH_AUDIO_MAX 1.0f
 #define SFORM_SMOOTH_DEFAULT_NORM 0.0f
 
-#define SFORM_OUT_INDEX 6
-#define SFORM_OUT_SLOT 11
-#define SFORM_OUT_TYPE_KNOB 1
-#define SFORM_OUT_UI_MIN 0
-#define SFORM_OUT_UI_MAX 0
-#define SFORM_OUT_UI_DEFAULT 0
-#define SFORM_OUT_AUDIO_MIN 0.0f
-#define SFORM_OUT_AUDIO_MAX 1.0f
-#define SFORM_OUT_DEFAULT_NORM 0.0f
+#define SFORM_MODE_INDEX 6
+#define SFORM_MODE_SLOT 11
+#define SFORM_MODE_TYPE_KNOB 1
+#define SFORM_MODE_UI_MIN 0
+#define SFORM_MODE_UI_MAX 54
+#define SFORM_MODE_UI_DEFAULT 0
+#define SFORM_MODE_AUDIO_MIN 0.0f
+#define SFORM_MODE_AUDIO_MAX 1.0f
+#define SFORM_MODE_DEFAULT_NORM 0.0f
 
 #define SFORM_DEPTH_INDEX 7
 #define SFORM_DEPTH_SLOT 12
@@ -120,12 +120,6 @@ int ZDL_GetLabel_2(unsigned int value, char *out) {
     else if (value <= 10u) s = "x20";
     else if (value <= 11u) s = "x50";
     else s = "x100";
-    for (i=0; i<7; ++i) { out[i]=s[i]; if (!s[i]) return i; }
-    out[7]=0; return 7;
-}
-int ZDL_GetLabel_6(unsigned int value, char *out) {
-    const char *s; int i;
-    s = "Mem";
     for (i=0; i<7; ++i) { out[i]=s[i]; if (!s[i]) return i; }
     out[7]=0; return 7;
 }
