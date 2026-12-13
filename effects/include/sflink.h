@@ -66,8 +66,7 @@ typedef struct SFLink {
     uint32_t magic1;
     uint32_t beat;      /* +1 every audio block */
     uint32_t on;        /* 1 = values valid; 0 = writer effect is off */
-    float a[8];         /* modulation 0..1, one per sample (Out=Mem: Depth
-                           applied; Dr+M / DS+M: full scale) */
+    float a[8];         /* modulation 0..1, one per sample, Depth applied */
     float b[8];         /* the same 180 degrees later, 0..1 */
     /* ---- version 2 (sForm 1.4m) */
     uint32_t ver;       /* SFL_VER */

@@ -1,10 +1,10 @@
 /*
- * sform.c -- sForm: a shapeable LFO / one-oscillator mono synth, MS-70CDR.
+ * sform.c -- sForm: a shapeable LFO for Zoom MS-70CDR.
  *
- * Made as the key source for XDuck: put sForm right before XDuck, Out = XDuck,
- * XDuck Route = sForm (or sFPan). XDuck then takes the LFO value sample by
- * sample (no detector, no envelope), so it follows the wave at any rate.
- * With Out = Drone / DrnSt the same oscillator is heard as a tone.
+ * Made as the key source for XDuck: put sForm right before XDuck,
+ * XDuck Route = sForm (or sFPan). XDuck reads the LFO from sForm's memory
+ * box sample by sample (no detector, no envelope), so it follows the wave
+ * at any rate. Audio inputs and outputs are left untouched.
  * 9 knobs (UI value = params[slot] * 100, see manifest_pedal.json):
  *   Wave   (params[5])  - Sine Tri SawUp SawDn Square S&H Drift
  *   Rate   (params[6])  - 0.1 .. 10.0 Hz in 0.1 Hz steps (pedal shows Hz),
@@ -15,26 +15,16 @@
  *   Skew   (params[8])  - symmetry; duty cycle of Square (50 = square)
  *   Curve  (params[9])  - log .. linear .. exp bend of the 0..1 shape
  *   Smooth (params[10]) - output one-pole, 0 .. ~200 ms
- *   Out    (params[11]) - Drone (R = the oscillator as audio, L untouched;
- *                         on a mono-in pedal the mix is written to BOTH
- *                         outputs), DrnSt (both outputs = the oscillator),
- *                         Mem (L and R untouched; the LFO and its 180-degree
- *                         copy go to a memory box in this effect's arena,
- *                         where XDuck finds it, see ../sflink.h),
- *                         Dr+M (Drone and Mem at once), DS+M (DrnSt and Mem
- *                         at once; the box then carries the wave at full
- *                         scale, Depth stays the synth mix). No Out=XDuck
- *                         R-channel crutch: link only via the memory box.
- *   Depth  (params[12]) - 0..1: LFO depth (XDuck); for Drone / DrnSt the
- *                         mix: 0 = guitar, 50 = guitar + synth both full,
- *                         100 = synth only
+ *   Out    (params[11]) - Mem only: the LFO and its 180-degree copy go to
+ *                         the memory box in this effect's arena, where
+ *                         XDuck finds it (see ../include/sflink.h)
+ *   Depth  (params[12]) - 0..1: LFO depth in the memory box
  *   Note   (params[13]) - Off (Rate x Mult), C0..B6 (that pitch),
  *                         in-48 in-36 in-24 in-12 in in+12 in+24: the pitch
- *                         tracked from IN L, shifted by octaves; the synth
- *                         is gated by the input (silent when it is),
+ *                         tracked from IN L, shifted by octaves,
  *                         a second tracker follows IN R all the time,
  *                         poly: LOW side of the chord from IN L (not always
- *                         the exact root), no octave shift, gated like "in",
+ *                         the exact root), no octave shift,
  *                         inv: LFO A runs at Rate x Mult (or the Rate note)
  *                         on low E (82.4 Hz) and inversely to the IN L pitch
  *                         above it (an octave up = half as fast).
@@ -61,11 +51,10 @@
  * CFW). Init picks the set by which GPIO bank-pointer slot actually holds a
  * peripheral address (0x1181DEF0 on 70CDR, 0x1181DE70 on 50G/60B).
  *
- * Two LFOs: A (the one you hear in Drone/DrnSt and publish to the box) follows
- * IN L in the "in" modes (shifted by in-48 .. in+24); B always runs at the
- * pitch of IN R, never shifted -- or of IN L when IN R carries the same
- * signal or nothing (mono patch, no jack in R). Both go to the memory box
- * (Out = Mem / Dr+M / DS+M) for effects that can use two LFOs.
+ * Two LFOs: A follows IN L in the "in" modes (shifted by in-48 .. in+24);
+ * B always runs at the pitch of IN R, never shifted -- or of IN L when IN R
+ * carries the same signal or nothing (mono patch, no jack in R). Both go to
+ * the memory box for effects that can use two LFOs.
  *
  * The LFO is unipolar 0..1 (a gain-like control), scaled by Depth.
  *
@@ -93,7 +82,7 @@ SF_CODE_SECTION(SFORM_AUDIO_FUNC)
 #define ZDL_PTR(type, word) ((type)(uintptr_t)(word))
 
 #define SF_MAGIC   0x73466F31u   /* 'sFo1' */
-#define SF_VERSION 17u
+#define SF_VERSION 18u
 
 #define SF_INV_SR      0.0000226757f     /* 1 / 44100 */
 #define SF_INC_MAX     0.45351474f       /* 20 kHz / 44100 */
@@ -188,9 +177,6 @@ typedef struct SFormState {
     SfOsc osc[2];    /* LFO A (heard, IN L pitch in the "in" modes) and
                         LFO B (memory box only, IN R pitch) */
     SfTrk trk[2];    /* trackers on IN L and IN R */
-    float trkGate;   /* "in" modes: synth gate, 0..1, follows IN L */
-    float dcX;       /* drone DC blocker */
-    float dcY;
     float pubEnvL;   /* memory box: input level and gate per channel */
     float pubEnvR;
     float pubGateL;
@@ -222,7 +208,6 @@ typedef struct SFormState {
     float polyHpX, polyHpY;
     float tph;      /* tempo LFO phase 0..1 */
     float tsm;      /* tempo LFO previous tri, 2-tap smooth */
-    float os70;     /* 1 = MS-70CDR OS (Drone = R only); 0 = 50G/60B (Drone = both) */
     SFLNeedScan nsc; /* what the other effects ask for (sflink.h) */
 } SFormState;
 
@@ -537,8 +522,6 @@ void SFORM_AUDIO_FUNC(unsigned int *ctx)
         st->osc[1].sm = 0.0f; st->osc[1].sm2 = 0.0f;
         sf_trk_init(&st->trk[0]);
         sf_trk_init(&st->trk[1]);
-        st->trkGate = 0.0f;
-        st->dcX = 0.0f; st->dcY = 0.0f;
         st->pubEnvL = 0.0f; st->pubEnvR = 0.0f;
         st->pubGateL = 0.0f; st->pubGateR = 0.0f;
         {
@@ -567,7 +550,6 @@ void SFORM_AUDIO_FUNC(unsigned int *ctx)
             float ok50 = SF_GPIO_OK(g50) ? 1.0f : 0.0f;
             float use70 = 1.0f;
             if (ok70 < 0.5f && ok50 > 0.5f) use70 = 0.0f;
-            st->os70 = use70;
             if (use70 > 0.5f) {
                 st->osGpioPtr    = SF_GPIO_PTR_70;
                 st->osLedApplied = SF_LED_APPLIED_70;
@@ -709,8 +691,8 @@ void SFORM_AUDIO_FUNC(unsigned int *ctx)
 #endif
     }
 
-    /* What the other effects read (sflink.h requests); sForm's own sound
-     * needs LFO A in the Drone outputs and the L tracker in in/poly/inv. */
+    /* What the other effects read (sflink.h requests): the requested LFOs
+     * and pitch trackers are computed only while somebody needs them. */
     uint32_t need = sfl_need_scan(ctx, &st->nsc);
 
     /* Rate: 0..99 = 0.1..10.0 Hz, 100..126 = note values (UI > 100 arrive
@@ -734,7 +716,6 @@ void SFORM_AUDIO_FUNC(unsigned int *ctx)
     if (!(noteRaw >= 0.0f && noteRaw <= 200.0f)) noteUi = (float)SFORM_NOTE_UI_DEFAULT;
     else if (noteRaw < 1.5f)                     noteUi = noteRaw * 100.0f;
     else                                         noteUi = noteRaw;
-    float outUi   = sf_ui(params[SFORM_OUT_SLOT],    (float)SFORM_OUT_UI_DEFAULT);
 
     if (rateUi > 126.0f) rateUi = 126.0f;
     if (depth > 1.0f) depth = 1.0f;
@@ -832,8 +813,7 @@ void SFORM_AUDIO_FUNC(unsigned int *ctx)
     SfOsc *oA = &st->osc[0];
     SfOsc *oB = &st->osc[1];
     /* On-request work (one flag per block). */
-    float outSyn = (outUi < 1.5f || outUi > 2.5f) ? 1.0f : 0.0f;   /* Drone, DrnSt, Dr+M, DS+M */
-    float nA   = (outSyn > 0.5f || (need & (SFL_NEED_A | SFL_NEED_A180)) != 0u) ? 1.0f : 0.0f;
+    float nA   = ((need & (SFL_NEED_A | SFL_NEED_A180)) != 0u) ? 1.0f : 0.0f;
     float nA2  = ((need & SFL_NEED_A180) != 0u) ? 1.0f : 0.0f;
     float nBhz = ((need & (SFL_NEED_B_HZ | SFL_NEED_B | SFL_NEED_B180)) != 0u) ? 1.0f : 0.0f;
     float nB   = ((need & (SFL_NEED_B | SFL_NEED_B180)) != 0u) ? 1.0f : 0.0f;
@@ -848,25 +828,10 @@ void SFORM_AUDIO_FUNC(unsigned int *ctx)
     float lazyA = (incF < 0.00045351f) ? 1.0f : 0.0f;                /* < 20 Hz */
     float lazyB = (incFB < 0.00045351f) ? 1.0f : 0.0f;
 
-    float dcX = st->dcX, dcY = st->dcY;
-    float gate = st->trkGate;
-    /* Drone mix: Depth 0..50 brings the synth in over the full guitar,
-     * 50..100 takes the guitar out (100 = synth only). */
-    float synG = 2.0f * depth;
-    float dryG = 2.0f - 2.0f * depth;
-    if (synG > 1.0f) synG = 1.0f;
-    if (dryG > 1.0f) dryG = 1.0f;
-    /* Out: 0 Drone, 1 DrnSt, 2 Mem, 3 Dr+M, 4 DS+M. */
-    /* The box is always written: tempo LFO + LFO A/B stay available
-     * (Out only picks what you hear and how a[] is scaled). */
+    /* The memory box is always written: LFO A/B, the 180-degree copy and
+     * the tempo LFO stay available; Depth scales the wave in the box. */
     float pub   = 1.0f;
-    float oDrone = (outUi < 0.5f || (outUi > 2.5f && outUi < 3.5f)) ? 1.0f : 0.0f;
-    float oDrnSt = ((outUi > 0.5f && outUi < 1.5f) || outUi > 3.5f) ? 1.0f : 0.0f;
-    float modK  = (outUi < 2.5f) ? depth : 1.0f;                 /* Mem: Depth; Dr+M/DS+M: full */
-    /* MS-60B / 50G OS: one output jack (L). Drone writes only R, which is
-     * inaudible there — write the mix to both. On MS-70CDR OS keep the
-     * original stereo split: L = guitar, R = synth mix. */
-    float monoOut = (st->os70 > 0.5f) ? 0.0f : 1.0f;
+    float modK  = depth;
     uint32_t cyc = box->cycles, cycB = box->cyclesB;
     float pEnvL = st->pubEnvL, pEnvR = st->pubEnvR;
     float pGateL = st->pubGateL, pGateR = st->pubGateR;
@@ -912,34 +877,7 @@ void SFORM_AUDIO_FUNC(unsigned int *ctx)
         }
         float sm = oA->sm, sm2 = oA->sm2;
 
-        /* Drone: bipolar, DC-blocked (Square with Skew != 50 has DC), steady
-         * level; in the "in" modes IN L sets only its pitch (held between
-         * notes). */
-        float bip = 2.0f * sm - 1.0f;
-        dcY = 0.9986f * (dcY + bip - dcX);
-        dcX = bip;
-        /* "in" modes: the synth sounds only while the guitar does (gate with
-         * hysteresis, ~2 ms open / ~75 ms close); fixed-pitch modes drone on. */
-        float envIn = tL->envIn;
-        float gOpen = (envIn > 0.006f) ? 1.0f : ((envIn < 0.003f) ? 0.0f : ((gate > 0.5f) ? 1.0f : 0.0f));
-        gate += ((gOpen > gate) ? 0.01f : 0.0003f) * (gOpen - gate);
-        /* Synth at a fixed ~-30 dBFS, set by ear against a clean DI guitar
-         * (full scale, right for the XDuck link, screamed as a sound); in the
-         * "in" modes it is gated by the guitar. */
-        float amp = 0.03f * (1.0f + follow * (gate - 1.0f));
-        float drone = dryG * inL + synG * amp * dcY;
-
-        if (oDrnSt > 0.5f) {                                                    /* DrnSt, DS+M */
-            fxBuf[i]     = drone;
-            fxBuf[i + 8] = drone;
-        } else if (oDrone > 0.5f) {                                             /* Drone, Dr+M */
-            if (monoOut > 0.5f) {
-                fxBuf[i]     = drone;
-                fxBuf[i + 8] = drone;
-            } else {
-                fxBuf[i + 8] = drone;
-            }
-        }
+        /* Memory box: the wave and its 180-degree copy. */
         if (nT > 0.5f) {   /* tempo LFO: 1/beat, tri softened one tap toward sine */
             float tph = st->tph + st->bpm * SF_TPH_K;
             if (tph >= 1.0f) tph -= 1.0f;
@@ -1006,8 +944,6 @@ void SFORM_AUDIO_FUNC(unsigned int *ctx)
         box->beat += 1u;
     }
 
-    st->dcX = dcX; st->dcY = dcY;
-    st->trkGate = gate;
     st->pubEnvL = pEnvL; st->pubEnvR = pEnvR;
     st->pubGateL = pGateL; st->pubGateR = pGateR;
 }

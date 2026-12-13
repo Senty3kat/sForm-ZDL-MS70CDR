@@ -66,7 +66,7 @@ SELECTORS={
    # if-chains they cost ~9 KB; SFORM_LABELS below is for previews/tests.
    'Mult':groups(['x.01','x.02','x.05','x0.1','x0.2','x0.5','x1','x2','x5','x10','x20','x50','x100'],lambda r:r,12),
    'Wave':groups(['Sine','Tri','SawUp','SawDn','Squar','S&H','Drift'],lambda r:r,6),
-   'Out':groups(['Drone','DrnSt','Mem','Dr+M','DS+M'],lambda r:r,4),
+   'Out':groups(['Mem'],lambda r:r,0),
  },
  'Vocowder':{
    'Bands':groups(['4','6','8','10','12','16','20','24','32','40','48','64','80'],lambda r:r,12),
@@ -104,10 +104,13 @@ SELECTORS={
  },
  'DuckJr':{
    # Sources from sForm's memory box (duckjr.c): "-" = upside down (1 - x).
+   # Single source since 0.2m: Src2 / Src3 / Mix are gone from the manifest.
    'Src1':groups(['Tmp','Tmp-','A','A-','B','B-','EnvL','EnvR'],lambda r:r,7),
-   'Src2':groups(['Off','Tmp','Tmp-','A','A-','B','B-','EnvL','EnvR'],lambda r:r,8),
-   'Src3':groups(['Off','Tmp','Tmp-','A','A-','B','B-','EnvL','EnvR'],lambda r:r,8),
-   'Mix':groups(['Mul','Avg','Min','Max','Dep'],lambda r:r,4),
+ },
+ 'ExprPedal':{
+   'Slot':groups(['Slot%d'%i for i in range(1,7)],lambda r:r,5),
+   'Param':groups(['Knob%d'%(i+1) for i in range(9)],lambda r:r,8),
+   'Curve':groups(['Lin','Log','RLog','S','rS','Exp','rExp'],lambda r:r,6),
  },
 }
 def attach_selectors(effect):
@@ -138,6 +141,9 @@ def pedal_label_c(manifest):
         for j,c in enumerate(choices):
             label=pedal_label(c['label'])
             assert len(label.encode('ascii'))<=5
+            if len(choices)==1:
+                lines.append(f'    s = {json.dumps(label)};')
+                continue
             if j==len(choices)-1: prefix='else'
             else: prefix=('if' if j==0 else 'else if')+f' (value <= {c["to"]}u)'
             lines.append(f'    {prefix} s = {json.dumps(label)};')

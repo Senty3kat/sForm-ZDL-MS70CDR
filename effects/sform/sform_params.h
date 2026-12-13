@@ -68,7 +68,7 @@
 #define SFORM_OUT_SLOT 11
 #define SFORM_OUT_TYPE_KNOB 1
 #define SFORM_OUT_UI_MIN 0
-#define SFORM_OUT_UI_MAX 4
+#define SFORM_OUT_UI_MAX 0
 #define SFORM_OUT_UI_DEFAULT 0
 #define SFORM_OUT_AUDIO_MIN 0.0f
 #define SFORM_OUT_AUDIO_MAX 1.0f
@@ -125,11 +125,7 @@ int ZDL_GetLabel_2(unsigned int value, char *out) {
 }
 int ZDL_GetLabel_6(unsigned int value, char *out) {
     const char *s; int i;
-    if (value <= 0u) s = "Drone";
-    else if (value <= 1u) s = "DrnSt";
-    else if (value <= 2u) s = "Mem";
-    else if (value <= 3u) s = "Dr+M";
-    else s = "DS+M";
+    s = "Mem";
     for (i=0; i<7; ++i) { out[i]=s[i]; if (!s[i]) return i; }
     out[7]=0; return 7;
 }
