@@ -1,3 +1,7 @@
+3.4m  (2026-12-20)
+      - Po obrazcu Vocowder: zakrytyi kadr miganija skopirovan iz .const v ctx[3] arenu pri initsializatsii (base+SF_COVER_OFF+SFORM_COVER_WORDS). Audiodz ik bol'she ne chitaet .const tablitsy; sForm_Pic (zhivoy ekran) ostayotsya v .const.
+      - state version 19 -> 20. Zvuk v c6xzdl pobitovo sovpadaet s 3.3m (max diff 0.0), DSP load 3.9% protiv 4.0%.
+
 # sForm — история версий / version history
 
 (на русском, как вёл автор / in Russian, the author's own log)

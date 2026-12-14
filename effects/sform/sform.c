@@ -85,7 +85,7 @@ SF_CODE_SECTION(SFORM_AUDIO_FUNC)
 #define ZDL_PTR(type, word) ((type)(uintptr_t)(word))
 
 #define SF_MAGIC   0x73466F31u   /* 'sFo1' */
-#define SF_VERSION 19u
+#define SF_VERSION 20u
 #define SF_EXPR_CFG 0xC00F18A0u
 
 #define SF_INV_SR      0.0000226757f     /* 1 / 44100 */
@@ -198,6 +198,7 @@ typedef struct SFormState {
     uint32_t taps;   /* presses counted */
     float wasMine;   /* sForm was under the cursor last block (LED driven by us) */
     float picShown;  /* picture in place: 0 open eye, 1 shut, -1 unknown */
+    uint32_t shutWords; /* length of the shut-eye frame cached in the arena */
     float useR;      /* LFO B follows IN R (1) or IN L (0) */
     float selHold;   /* blocks IN R stays chosen after it last differed */
     float dEnv, lEnv, rEnv;  /* block levels of L-R, L and R, smoothed */
@@ -573,11 +574,17 @@ void SFORM_AUDIO_FUNC(unsigned int *ctx)
             }
         }
 #ifdef SFORM_PIC_WORDS
-        {   /* keep the cover (the open-eye picture) for the blink */
+        {   /* Vocowder pattern: keep both blink pictures in our arena so the
+             * audio callback never reads .const tables. The cover is the
+             * open-eye picture; the shut-eye frame is the second RLE blob. */
             uint32_t *cv = (uint32_t *)(base + SF_COVER_OFF);
-            uint32_t w;
+            uint32_t w, n;
             SF_DO_PRAGMA(UNROLL(1))
             for (w = 0u; w < (uint32_t)SFORM_COVER_WORDS; w++) cv[w] = sForm_Pic[w];
+            n = (sForm_Frames[0] + 3u) >> 2;              /* shut frame words */
+            if (n > (uint32_t)SFORM_PIC_WORDS) n = (uint32_t)SFORM_PIC_WORDS;
+            st->shutWords = n;
+            for (w = 0u; w < n; w++) cv[SFORM_COVER_WORDS + w] = sForm_Frames[1u + w];
         }
 #endif
         st->initialized = 1u;
@@ -675,11 +682,14 @@ void SFORM_AUDIO_FUNC(unsigned int *ctx)
             /* picShown < 0 = first block: leave the cover alone (it is frame 0).
              * Copying here used to shift the normal picture. */
             if (st->picShown >= 0.0f) {
-            /* shut: the one frame in .const ([len][RLE]); open: the cover,
-             * copied into the arena at init (saves a second copy in the ZDL) */
+            /* both frames were copied into the arena at init; no .const reads
+             * in the audio callback (Vocowder pattern). */
             const uint32_t *src = (const uint32_t *)(base + SF_COVER_OFF);
             uint32_t nwords = SFORM_COVER_WORDS, w;
-            if (shut > 0.5f) { src = sForm_Frames + 1u; nwords = (sForm_Frames[0] + 3u) >> 2; }
+            if (shut > 0.5f) {
+                src += SFORM_COVER_WORDS;
+                nwords = st->shutWords;
+            }
             if (nwords > SFORM_PIC_WORDS) nwords = SFORM_PIC_WORDS;
             SF_DO_PRAGMA(UNROLL(1))
             for (w = 0u; w < nwords; w++) sForm_Pic[w] = src[w];

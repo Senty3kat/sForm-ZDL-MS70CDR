@@ -1,4 +1,4 @@
-# sForm 3.3m
+# sForm 3.4m
 
 Формируемый LFO для Zoom MS-70CDR. По умолчанию волна уходит в общий почтовый
 ящик памяти, откуда её читают XDuck и другие эффекты. Ручкой `Mode` можно также
@@ -88,7 +88,7 @@ MIT — см. [LICENSE](LICENSE). Тулчейн ZDL тоже MIT (ZoomMultistom
 
 ---
 
-# sForm 3.3m (English)
+# sForm 3.4m (English)
 
 A shapeable LFO for Zoom MS-70CDR. By default the wave goes into the shared
 mailbox for XDuck and other effects. With `Mode` it can also drive any knob of
